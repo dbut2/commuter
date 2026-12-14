@@ -718,6 +718,7 @@ const (
 	SportTypeHandcycle                     SportType = "Handcycle"
 	SportTypeHighIntensityIntervalTraining SportType = "HighIntensityIntervalTraining"
 	SportTypeHike                          SportType = "Hike"
+	SportTypeHybridRacing                  SportType = "HybridRacing"
 	SportTypeIceSkate                      SportType = "IceSkate"
 	SportTypeInlineSkate                   SportType = "InlineSkate"
 	SportTypeKayaking                      SportType = "Kayaking"
@@ -794,6 +795,8 @@ func (e SportType) Valid() bool {
 	case SportTypeHighIntensityIntervalTraining:
 		return true
 	case SportTypeHike:
+		return true
+	case SportTypeHybridRacing:
 		return true
 	case SportTypeIceSkate:
 		return true

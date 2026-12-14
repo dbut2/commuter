@@ -1441,6 +1441,7 @@ components:
         - "Handcycle"
         - "HighIntensityIntervalTraining"
         - "Hike"
+        - "HybridRacing"
         - "IceSkate"
         - "InlineSkate"
         - "Kayaking"
