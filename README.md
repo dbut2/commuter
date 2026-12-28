@@ -6,19 +6,21 @@ Commuter receives webhooks for authorised Strava users and will update activitie
 
 Examples include:
 - Hiding rides and marking as commute when starting and ending at home and work
-- Renaming a parkrun to its event, position and time
-- Adding a lap count to the title when you've been going around in circles
+- Updating the title of a parkrun with the event, position and time
+- Updating the title with the number of laps of a segment
 
 ## Rules
 
-Rules are set up in the browser. Each one is a list of conditions and a list of actions, and if all the conditions match then the actions run.
+Rules are configured in the UI. Each rule has a list of conditions and a list of actions, the actions run when all of the conditions match.
 
-Actions can set the title, set the description, mark as commute or hide the activity. Conditions, titles and descriptions can all use these values:
+Actions can set the title or description, mark as commute, or hide the activity.
+
+The following values can be used in conditions, titles and descriptions:
 - `strava`: name, type, distance, durations, day, time, start and end location
 - `geocode`: start and end city and country
-- `parkrun`: event, position, time, age grade and PB, needs your parkrun ID
-- `segments`: how many times you hit a segment
-- `vars`: anything you want to name yourself, like where home is
+- `parkrun`: event, position, time, age grade and PB (requires a parkrun ID)
+- `segments`: number of times a segment was completed
+- `vars`: your own variables, such as home and work locations
 
 e.g.
 ```
@@ -27,7 +29,9 @@ e.g.
 
 ## Usage
 
-You'll need a Postgres database and a [Strava API application](https://www.strava.com/settings/api), with the callback domain set to wherever you're running this.
+You'll need to ensure you have the following resources:
+- Postgres database
+- [Strava API application](https://www.strava.com/settings/api), with the callback domain set to the domain Commuter is running on
 
 Set the following env vars:
 ```
@@ -36,7 +40,7 @@ STRAVA_CLIENT_SECRET=(Client Secret from Strava application)
 STRAVA_WEBHOOK_TOKEN=(Any random string)
 SESSION_SECRET=(Any long random string)
 DATABASE_DSN=(Postgres connection string)
-BASE_URL=(Optional. Where it's reachable. Defaults to "http://localhost:8080")
+BASE_URL=(Optional. Public URL. Defaults to "http://localhost:8080")
 ```
 
 Then run with Docker Compose:
@@ -44,7 +48,7 @@ Then run with Docker Compose:
 $ docker compose up --build
 ```
 
-Commuter doesn't register its own webhook, so you'll need to do that once by hand. It has to be running and reachable from the internet first, as Strava will call it to check the token.
+The Strava webhook needs to be registered once manually. Commuter should be running and publicly accessible first, as Strava will send a request to verify the token.
 ```shell
 $ curl https://www.strava.com/api/v3/push_subscriptions \
   -F client_id=$STRAVA_CLIENT_ID \
@@ -59,4 +63,4 @@ $ curl https://www.strava.com/api/v3/push_subscriptions \
 $ COMMUTER_TEST_DSN=postgres://... go test ./...
 ```
 
-Anything that needs a database is skipped if you leave out the DSN.
+Tests requiring a database are skipped if `COMMUTER_TEST_DSN` is not set.
