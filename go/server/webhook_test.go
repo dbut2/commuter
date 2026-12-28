@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/oauth2"
 
 	"dbut.dev/commuter/go/processor"
 	"dbut.dev/commuter/go/store"
@@ -116,18 +117,40 @@ func TestWebhook_UpdateUnknownActivityEnqueuesProcessing(t *testing.T) {
 	}
 }
 
-func TestWebhook_DeauthorizeDeletesUser(t *testing.T) {
+type stravaStatus int
+
+func (code stravaStatus) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: int(code), Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+}
+
+func TestWebhook_DeauthorizeChecksWithStrava(t *testing.T) {
 	r, repo, _ := testWebhook(t)
-	ctx := context.Background()
-	if _, err := repo.UpsertUser(ctx, 103, "u"); err != nil {
-		t.Fatal(err)
-	}
-	if code := post(t, r, `{"object_type":"athlete","aspect_type":"update","object_id":103,"owner_id":103,"updates":{"authorized":"false"}}`); code != http.StatusOK {
-		t.Fatalf("status %d", code)
-	}
-	uid, err := repo.UserIDByStrava(ctx, 103)
-	if err != nil || uid != "" {
-		t.Fatalf("user still present: %q %v", uid, err)
+	for _, tc := range []struct {
+		strava  stravaStatus
+		code    int
+		deleted bool
+	}{
+		{http.StatusOK, http.StatusOK, false},
+		{http.StatusServiceUnavailable, http.StatusInternalServerError, false},
+		{http.StatusUnauthorized, http.StatusOK, true},
+	} {
+		ctx := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Transport: tc.strava})
+		id, err := repo.UpsertUser(ctx, 103, "u")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.SetStravaToken(ctx, id, []byte(`{"access_token":"x","token_type":"Bearer"}`)); err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		body := `{"object_type":"athlete","aspect_type":"update","object_id":103,"owner_id":103,"updates":{"authorized":"false"}}`
+		r.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodPost, "/strava/webhook", strings.NewReader(body)))
+		if rec.Code != tc.code {
+			t.Fatalf("Strava says %d: status %d, want %d", tc.strava, rec.Code, tc.code)
+		}
+		if uid, err := repo.UserIDByStrava(ctx, 103); err != nil || (uid == "") != tc.deleted {
+			t.Fatalf("Strava says %d: user %q, %v, want deleted %v", tc.strava, uid, err, tc.deleted)
+		}
 	}
 }
 

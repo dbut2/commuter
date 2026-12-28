@@ -38,16 +38,32 @@ func New(db *sql.DB, repo store.Repo, auth *strava.Auth) (*Processor, error) {
 }
 
 func (p *Processor) stravaAPIFor(ctx context.Context, userID string) (strava.StravaAPI, error) {
-	raw, err := p.repo.GetStravaToken(ctx, userID)
+	tok, save, err := p.token(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
+	return p.stravaFactory(ctx, tok, save), nil
+}
+
+func (p *Processor) AccessRevoked(ctx context.Context, userID string) (bool, error) {
+	tok, save, err := p.token(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return p.auth.Revoked(ctx, tok, save)
+}
+
+func (p *Processor) token(ctx context.Context, userID string) (*oauth2.Token, func(*oauth2.Token) error, error) {
+	raw, err := p.repo.GetStravaToken(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("no strava token for user")
+		return nil, nil, fmt.Errorf("no strava token for user")
 	}
 	var tok oauth2.Token
 	if err := json.Unmarshal(raw, &tok); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	save := func(t *oauth2.Token) error {
 		b, err := json.Marshal(t)
@@ -56,7 +72,7 @@ func (p *Processor) stravaAPIFor(ctx context.Context, userID string) (strava.Str
 		}
 		return p.repo.SetStravaToken(ctx, userID, b)
 	}
-	return p.stravaFactory(ctx, &tok, save), nil
+	return &tok, save, nil
 }
 
 const syncBatch = 30
@@ -245,7 +261,7 @@ func providerBlob(ctx context.Context, prov core.Provider, act core.Activity) ma
 		if err != nil || !found {
 			continue
 		}
-		m[f.Name] = engine.Format(v)
+		m[f.Name] = engine.Format(f.Type.Kind, v)
 	}
 	return m
 }

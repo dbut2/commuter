@@ -27,9 +27,9 @@ var operators = map[Kind][]Operator{
 	KindBool:     boolOps,
 	KindNumber:   orderedOps(compareNumber),
 	KindDuration: orderedOps(compareDuration),
-	KindDate:     orderedOps(compareTime),
-	KindTime:     orderedOps(compareTime),
-	KindDatetime: orderedOps(compareTime),
+	KindDate:     orderedOps(compareTimes(day)),
+	KindTime:     orderedOps(compareTimes(minuteOfDay)),
+	KindDatetime: orderedOps(compareTimes(minute)),
 	KindCoords:   coordsOps,
 }
 
@@ -112,24 +112,29 @@ func compareDuration(value, operand any) (int, error) {
 	return cmp.Compare(a, b), nil
 }
 
-func compareTime(value, operand any) (int, error) {
-	a, err := as[time.Time](value)
-	if err != nil {
-		return 0, err
-	}
-	b, err := as[time.Time](operand)
-	if err != nil {
-		return 0, err
-	}
-	switch {
-	case a.Before(b):
-		return -1, nil
-	case a.After(b):
-		return 1, nil
-	default:
-		return 0, nil
+func compareTimes(part func(time.Time) time.Time) compare {
+	return func(value, operand any) (int, error) {
+		a, err := as[time.Time](value)
+		if err != nil {
+			return 0, err
+		}
+		b, err := as[time.Time](operand)
+		if err != nil {
+			return 0, err
+		}
+		return part(a).Compare(part(b)), nil
 	}
 }
+
+func day(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func minuteOfDay(t time.Time) time.Time {
+	return time.Date(0, 1, 1, t.Hour(), t.Minute(), 0, 0, time.UTC)
+}
+
+func minute(t time.Time) time.Time { return t.Truncate(time.Minute) }
 
 func equal[T comparable](value, operand any) (bool, error) {
 	a, err := as[T](value)

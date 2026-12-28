@@ -239,3 +239,44 @@ func TestEvaluate_PendingExternalCondition(t *testing.T) {
 		t.Fatalf("expected pending, got %+v", got)
 	}
 }
+
+func TestTimeAndDateConditions(t *testing.T) {
+	a := testActivity()
+	a.Time = time.Date(2026, 6, 6, 9, 1, 30, 0, time.UTC)
+	for _, tc := range []struct {
+		field, op, value string
+		want             bool
+	}{
+		{"time_of_day", "lt", "10:00", true},
+		{"time_of_day", "gt", "10:00", false},
+		{"time_of_day", "gt", "8:59am", true},
+		{"time_of_day", "eq", "09:01", true},
+		{"time_of_day", "lte", "9:01 am", true},
+		{"time_of_day", "eq", "{strava.activity_time_of_day}", true},
+		{"date", "eq", "06/06/2026", true},
+		{"date", "lte", "2026-06-06", true},
+		{"date", "gt", "2026-06-06", false},
+		{"date", "lt", "2026-06-07", true},
+		{"date", "eq", "{strava.activity_date}", true},
+		{"time", "eq", "2026-06-06 09:01", true},
+		{"time", "gt", "05/06/2026 11:00pm", true},
+		{"time", "lt", "2026-06-06T09:00:00Z", false},
+		{"time", "eq", "{strava.activity_time}", true},
+	} {
+		got, err := eng().Evaluate(context.Background(), Rule{Conds: []Cond{{Field: "strava.activity_" + tc.field, Op: tc.op, Value: tc.value}}}, a)
+		if err != nil || got.Matched != tc.want {
+			t.Errorf("%s %s %s: %v, %v, want %v", tc.field, tc.op, tc.value, got.Matched, err, tc.want)
+		}
+	}
+}
+
+func TestTimeAndDateInTemplates(t *testing.T) {
+	a := testActivity()
+	rule := Rule{Acts: []Act{{Key: "title", Template: "{strava.activity_date} at {strava.activity_time_of_day}, {strava.activity_time}"}}}
+	if _, err := eng().Apply(context.Background(), rule, &a); err != nil {
+		t.Fatal(err)
+	}
+	if want := "2026-06-06 at 09:01, 2026-06-06 09:01"; a.Name != want {
+		t.Fatalf("title %q, want %q", a.Name, want)
+	}
+}

@@ -2,9 +2,12 @@ package strava
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,4 +77,46 @@ func TestHTTPClient_ValidTokenNotSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestRevoked(t *testing.T) {
+	const refreshRefused = `{"message":"Bad Request","errors":[{"resource":"RefreshToken","field":"refresh_token","code":"invalid"}]}`
+	const secretRefused = `{"message":"Unauthorized","errors":[{"resource":"Application","field":"client_secret","code":"invalid"}]}`
+	for name, tc := range map[string]struct {
+		expired bool
+		status  int
+		body    string
+		revoked bool
+		err     bool
+	}{
+		"still connected":       {status: 200, body: `{"id":1}`},
+		"access token refused":  {status: 401, revoked: true},
+		"refresh token refused": {expired: true, status: 400, body: refreshRefused, revoked: true},
+		"client secret refused": {expired: true, status: 401, body: secretRefused, err: true},
+		"rate limited":          {status: 429, err: true},
+		"outage":                {status: 503, err: true},
+		"outage while renewing": {expired: true, status: 503, err: true},
+		"network down":          {err: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				if tc.status == 0 {
+					return nil, errors.New("no network")
+				}
+				return &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
+			})})
+			tok := &oauth2.Token{AccessToken: "a", RefreshToken: "r", Expiry: time.Now().Add(time.Hour)}
+			if tc.expired {
+				tok.Expiry = time.Now().Add(-time.Hour)
+			}
+			revoked, err := NewAuth("id", "secret", "").Revoked(ctx, tok, func(*oauth2.Token) error { return nil })
+			if revoked != tc.revoked || (err != nil) != tc.err {
+				t.Fatalf("revoked %v, err %v", revoked, err)
+			}
+		})
+	}
 }

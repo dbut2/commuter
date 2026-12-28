@@ -1,8 +1,10 @@
 package strava
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,6 +17,8 @@ var stravaEndpoint = oauth2.Endpoint{
 	AuthURL:  "https://www.strava.com/oauth/authorize",
 	TokenURL: "https://www.strava.com/oauth/token",
 }
+
+const athleteURL = "https://www.strava.com/api/v3/athlete"
 
 type Auth struct {
 	cfg *oauth2.Config
@@ -48,6 +52,29 @@ func (a *Auth) HTTPClient(ctx context.Context, tok *oauth2.Token, save func(*oau
 	return client
 }
 
+// Revoked asks Strava whether the athlete has withdrawn access. Any answer that
+// doesn't settle it, such as an outage or a rejected client secret, is an error.
+func (a *Auth) Revoked(ctx context.Context, tok *oauth2.Token, save func(*oauth2.Token) error) (bool, error) {
+	client := a.HTTPClient(ctx, tok, save)
+	client.Timeout = 10 * time.Second
+	resp, err := client.Get(athleteURL)
+	if refused := (*oauth2.RetrieveError)(nil); errors.As(err, &refused) && bytes.Contains(refused.Body, []byte(`"RefreshToken"`)) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return false, nil
+	case http.StatusUnauthorized:
+		return true, nil
+	default:
+		return false, fmt.Errorf("strava athlete: status %d", resp.StatusCode)
+	}
+}
+
 type savingSource struct {
 	src  oauth2.TokenSource
 	save func(*oauth2.Token) error
@@ -71,7 +98,7 @@ type stravaAthlete struct {
 }
 
 func (a *Auth) Athlete(ctx context.Context, tok *oauth2.Token) (int64, string, error) {
-	resp, err := a.cfg.Client(ctx, tok).Get("https://www.strava.com/api/v3/athlete")
+	resp, err := a.cfg.Client(ctx, tok).Get(athleteURL)
 	if err != nil {
 		return 0, "", err
 	}
