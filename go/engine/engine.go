@@ -69,7 +69,7 @@ func (r *Run) Fetched() map[string]ProviderValues {
 			pv = ProviderValues{Values: map[string]string{}}
 		}
 		if f.found {
-			pv.Values[field] = Format(f.val)
+			pv.Values[field] = Format(r.e.fields[key].Type.Kind, f.val)
 			pv.Found = true
 		}
 		out[prov] = pv
@@ -226,7 +226,7 @@ func (e *Engine) render(ctx context.Context, c cache, tmpl string, a core.Activi
 			return "", false, err
 		}
 		if found {
-			b.WriteString(format(val))
+			b.WriteString(Format(e.fields[key].Type.Kind, val))
 		} else {
 			pending = true
 		}
@@ -264,9 +264,7 @@ func parseOperand(kind core.Kind, s string) (any, error) {
 	}
 }
 
-func Format(v any) string { return format(v) }
-
-func format(v any) string {
+func Format(kind core.Kind, v any) string {
 	switch x := v.(type) {
 	case string:
 		return x
@@ -280,7 +278,14 @@ func format(v any) string {
 	case time.Duration:
 		return formatDuration(x)
 	case time.Time:
-		return x.Format("2006-01-02 15:04")
+		switch kind {
+		case core.KindTime:
+			return x.Format("15:04")
+		case core.KindDate:
+			return x.Format(time.DateOnly)
+		default:
+			return x.Format("2006-01-02 15:04")
+		}
 	case [2]float64:
 		return fmt.Sprintf("%g, %g", x[0], x[1])
 	default:

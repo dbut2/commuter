@@ -49,7 +49,7 @@ func ParseDuration(s string) (time.Duration, error) {
 	return time.Duration(secs) * time.Second, nil
 }
 
-var timeLayouts = []string{"15:04", "3:04pm", "3:04PM", "3:04 pm", "3:04 PM", "02/01/2006", "2006-01-02", time.RFC3339}
+var timeLayouts = []string{"15:04", "3:04pm", "3:04PM", "3:04 pm", "3:04 PM", "02/01/2006", "2006-01-02", "2006-01-02 15:04", "02/01/2006 3:04pm", time.RFC3339}
 
 func ParseTime(s string) (time.Time, error) {
 	for _, l := range timeLayouts {

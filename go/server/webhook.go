@@ -46,6 +46,11 @@ func (s *Server) handleEvent(ctx context.Context, ev stravaEvent) error {
 	}
 	switch {
 	case ev.ObjectType == "athlete" && fmt.Sprint(ev.Updates["authorized"]) == "false":
+		// Strava doesn't sign events, so anyone can send this one.
+		revoked, err := s.proc.AccessRevoked(ctx, userID)
+		if err != nil || !revoked {
+			return err
+		}
 		return s.repo.DeleteUser(ctx, userID)
 	case ev.ObjectType == "activity" && ev.AspectType == "create":
 		return s.proc.Enqueue(ctx, userID, ev.ObjectID)
