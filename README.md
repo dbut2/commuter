@@ -1,56 +1,52 @@
 # Commuter
 
-Strava automation. Finish an activity and Commuter edits it for you, based on rules you set up in the browser.
+Strava automation
 
-I built it to hide my rides to and from work and mark them as commutes. It also does things like:
+Commuter receives webhooks for authorised Strava users and will update activities based on a set of rules.
 
-- Rename a parkrun with the event, position and time
-- Put a lap count in the title when you're going around in circles
-- Rename anything that starts or ends in a certain city
+Examples include:
+- Hiding rides and marking as commute when starting and ending at home and work
+- Renaming a parkrun to its event, position and time
+- Adding a lap count to the title when you've been going around in circles
 
 ## Rules
 
-A rule is a list of conditions and a list of actions. When they all match, the actions run.
+Rules are set up in the browser. Each one is a list of conditions and a list of actions, and if all the conditions match then the actions run.
 
-Conditions can use:
-
-- `strava`: name, type, distance, durations, day, time, and start and end location
+Actions can set the title, set the description, mark as commute or hide the activity. Conditions, titles and descriptions can all use these values:
+- `strava`: name, type, distance, durations, day, time, start and end location
 - `geocode`: start and end city and country
-- `parkrun`: event, position, time, age grade and PB, once you've added your parkrun ID
-- `segments`: how many times you covered a Strava segment in the activity
-- `vars`: your own named values, like where home is
+- `parkrun`: event, position, time, age grade and PB, needs your parkrun ID
+- `segments`: how many times you hit a segment
+- `vars`: anything you want to name yourself, like where home is
 
-Actions can set the title or description, mark an activity as a commute, or hide it. Titles and descriptions can use any of the values above:
-
+e.g.
 ```
 {parkrun.event_name} #{parkrun.event_number} in {parkrun.time}
 ```
 
-## Running it
+## Usage
 
-You'll need a Postgres database and a [Strava API application](https://www.strava.com/settings/api) with its callback domain set to wherever you're running this.
+You'll need a Postgres database and a [Strava API application](https://www.strava.com/settings/api), with the callback domain set to wherever you're running this.
 
-| Variable | |
-|---|---|
-| `STRAVA_CLIENT_ID` | from your Strava application |
-| `STRAVA_CLIENT_SECRET` | from your Strava application |
-| `DATABASE_DSN` | Postgres connection string |
-| `SESSION_SECRET` | any long random string |
-| `STRAVA_WEBHOOK_TOKEN` | any random string, used once below |
-| `BASE_URL` | where it's reachable, defaults to `http://localhost:8080` |
-
-Export those, then:
-
+Set the following env vars:
 ```
-docker compose up --build
+STRAVA_CLIENT_ID=(Client ID from Strava application)
+STRAVA_CLIENT_SECRET=(Client Secret from Strava application)
+STRAVA_WEBHOOK_TOKEN=(Any random string)
+SESSION_SECRET=(Any long random string)
+DATABASE_DSN=(Postgres connection string)
+BASE_URL=(Optional. Where it's reachable. Defaults to "http://localhost:8080")
 ```
 
-Tables get created in their own `commuter` schema on startup.
-
-Strava needs to be told where to send new activities. Commuter doesn't do this itself, so run it once, with Commuter up and reachable from the internet:
-
+Then run with Docker Compose:
+```shell
+$ docker compose up --build
 ```
-curl https://www.strava.com/api/v3/push_subscriptions \
+
+Commuter doesn't register its own webhook, so you'll need to do that once by hand. It has to be running and reachable from the internet first, as Strava will call it to check the token.
+```shell
+$ curl https://www.strava.com/api/v3/push_subscriptions \
   -F client_id=$STRAVA_CLIENT_ID \
   -F client_secret=$STRAVA_CLIENT_SECRET \
   -F callback_url=$BASE_URL/strava/webhook \
@@ -59,8 +55,8 @@ curl https://www.strava.com/api/v3/push_subscriptions \
 
 ## Tests
 
-```
-COMMUTER_TEST_DSN=postgres://... go test ./...
+```shell
+$ COMMUTER_TEST_DSN=postgres://... go test ./...
 ```
 
-Without a database, the tests that need one are skipped.
+Anything that needs a database is skipped if you leave out the DSN.
