@@ -26,20 +26,29 @@ jobs:
       - working-directory: .
         run: go generate ./...
 
+      - name: Generate token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GH_CLIENT_ID }}
+          private-key: ${{ secrets.GH_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - run: git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
         env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          BOT_TOKEN: ${{ steps.token.outputs.token }}
 
       - id: commit
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: go generate
-          commit_user_name: dylanbotler
-          commit_user_email: 374617919+dylanbotler@users.noreply.github.com
-          commit_author: dylanbotler <374617919+dylanbotler@users.noreply.github.com>
+          commit_user_name: dylan-botler[bot]
+          commit_user_email: 230545208+dylan-botler[bot]@users.noreply.github.com
+          commit_author: dylan-botler[bot] <230545208+dylan-botler[bot]@users.noreply.github.com>
 
       - if: steps.commit.outputs.changes_detected == 'true'
         run: gh pr edit "$PR_URL" --add-label automerge
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
